@@ -1,28 +1,13 @@
 """Build the unofficial source with Python 3.11+."""
-import datetime, json, pathlib, re, sys, time
-from concurrent.futures import ThreadPoolExecutor
+import datetime, json, pathlib, re
+from catalog import pages
+from sizes import recover
 from urllib.parse import urlsplit, quote
-from urllib.request import urlopen
 from health import filter_apps
 
 site = 'https://www.ipauniverse.com'
 source = 'https://raw.githubusercontent.com/ttvhipo/ipa-universe-source/main/source.json'
 icon = site + '/favicon.ico'
-
-
-def group(i):
-    if '--cached' in sys.argv:
-        return json.loads(pathlib.Path(f'../group{i}.json').read_bytes())
-    for attempt in range(4):
-        try:
-            with urlopen(f'{site}/split_groups/group_{i}.json', timeout=60) as r:
-                items = json.loads(r.read(24_000_000))
-            if isinstance(items, list) and items:
-                return items
-        except (OSError, ValueError):
-            pass
-        time.sleep(2**attempt)
-    raise RuntimeError(f'Could not load group {i}')
 
 
 def link(s, ipa=False):
@@ -64,18 +49,26 @@ def convert(a):
                     size=size, downloadURL=url, down=url)
 
 
-with ThreadPoolExecutor(4) as pool:
-    apps = {}
-    for batch in pool.map(group, range(1, 101)):
-        for row in batch:
-            app = convert(row)
-            if app:
-                key = app['bundleIdentifier'].lower()
-                if key not in apps or app['versionDate'] > apps[key]['versionDate']:
-                    apps[key] = app
+apps = {}
+total = 0
+missing_sizes = []
+for number, batch in enumerate(pages(), 1):
+    total += len(batch)
+    for row in batch:
+        app = convert(row)
+        if not app and any(not v.get('size') for v in row['versions']):
+            missing_sizes.append(row)
+        if app:
+            key = app['bundleIdentifier'].lower()
+            if key not in apps or app['versionDate'] > apps[key]['versionDate']:
+                apps[key] = app
 
+print(number, 'pages,', total, 'listings,', len(apps), 'eligible apps', flush=True)
+if number < 146:
+    raise RuntimeError('Catalog appears truncated, keeping previous source')
 if len(apps) < 3000:
     raise RuntimeError('Unexpectedly small catalog, keeping previous source')
+recover(missing_sizes, apps, convert)
 visible = filter_apps(list(apps.values()))
 visible.sort(key=lambda a: a['name'].casefold())
 visible.sort(key=lambda a: a['versionDate'], reverse=True)
