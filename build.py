@@ -3,6 +3,7 @@ import datetime, json, pathlib, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit, quote
 from urllib.request import urlopen
+from health import filter_apps
 
 site = 'https://www.ipauniverse.com'
 source = 'https://raw.githubusercontent.com/ttvhipo/ipa-universe-source/main/source.json'
@@ -75,9 +76,12 @@ with ThreadPoolExecutor(4) as pool:
 
 if len(apps) < 3000:
     raise RuntimeError('Unexpectedly small catalog, keeping previous source')
+visible = filter_apps(list(apps.values()))
+visible.sort(key=lambda a: a['name'].casefold())
+visible.sort(key=lambda a: a['versionDate'], reverse=True)
 name = 'IPA Universe (Unofficial)'
 data = dict(name=name, identifier='io.github.ttvhipo.ipauniverse', sourceURL=source,
             website=site, iconURL=icon, META=dict(repoName=name, repoIcon=icon),
-            apps=sorted(apps.values(), key=lambda a: a['versionDate'], reverse=True))
+            apps=visible)
 pathlib.Path('source.json').write_bytes(json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode())
-print(len(apps), 'apps')
+print(len(visible), 'apps')

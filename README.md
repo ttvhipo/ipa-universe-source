@@ -9,3 +9,11 @@ This independent index reads the first 100 catalog pages published by [IPA Unive
 Files are hosted by third parties. This project neither hosts nor verifies the apps. Links can expire or redirect. Only install software you trust and have permission to use.
 
 GitHub Actions checks daily at 06:27 UTC. If a page fails or fewer than 3,000 entries qualify, the previous catalog stays available. To rebuild locally, run `python3 build.py` with Python 3.11 or later.
+
+## Organization and daily download checks
+
+Newest updates come first. Within each date, titles are alphabetical. Clients may override the order.
+
+Each daily rebuild requests the first four bytes of each distinct download and checks for a ZIP signature. It follows public HTTPS redirects. Two 404 or 410 responses during a run hide a listing. Access denials and non-archive responses need a second failure at least 12 hours later. Timeouts, rate limits and server errors preserve the previous status. A rate limit pauses that host for the scan. Hidden links are checked again on future builds and restored after a successful check.
+
+The check cannot detect a corrupt file beyond its header or guarantee an app is safe or installable. Some providers treat GitHub runners differently from phones. The refresh stops if more than half of the source would be hidden. The file failures.json stores URL hashes and failure state. For local builds install requests first with python3 -m pip install requests.
