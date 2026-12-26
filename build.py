@@ -2,6 +2,7 @@
 import datetime, json, pathlib, re
 from catalog import pages
 from sizes import recover
+from ryuk import BUNDLE, replacement
 from urllib.parse import urlsplit, quote
 from health import filter_apps
 
@@ -70,6 +71,10 @@ if len(apps) < 3000:
     raise RuntimeError('Unexpectedly small catalog, keeping previous source')
 recover(missing_sizes, apps, convert)
 visible = filter_apps(list(apps.values()))
+if not any(a['bundleID'] == BUNDLE for a in visible):
+    alternate = replacement(apps.get(BUNDLE))
+    if alternate:
+        visible.append(alternate)
 visible.sort(key=lambda a: a['name'].casefold())
 visible.sort(key=lambda a: a['versionDate'], reverse=True)
 name = 'IPA Universe (Unofficial)'

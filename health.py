@@ -33,7 +33,7 @@ def probe(url):
             if not public(url):
                 return 'invalid'
             with workers.client.get(url, stream=True, allow_redirects=False,
-                                    headers={'Range': 'bytes=0-3', 'Accept-Encoding': 'identity'},
+                                    headers={'User-Agent': 'IPAUniverseSource/1.0 CFNetwork', 'Accept-Encoding': 'identity'},
                                     timeout=(6, 10)) as r:
                 if r.is_redirect:
                     url = urljoin(url, r.headers['Location'])
@@ -44,10 +44,15 @@ def probe(url):
                     return 'blocked'
                 if r.status_code == 429:
                     return 'limited'
-                if r.status_code not in (200, 206):
+                if r.status_code != 200:
                     return 'unknown'
                 head = next(r.iter_content(4), b'')
-                return 'ok' if head == b'PK\x03\x04' else 'invalid'
+                if head != b'PK\x03\x04':
+                    return 'invalid'
+                size = int(r.headers.get('Content-Length', 0))
+                if 'Content-Length' in r.headers and not 1024 <= size < 2**53:
+                    return 'invalid'
+                return ('ok', size)
     except (requests.RequestException, OSError, ValueError):
         pass
     return 'unknown'
@@ -76,36 +81,29 @@ def scan(urls):
         return dict(zip(queue, pool.map(check, queue)))
 
 
-def update(apps, results, old, now):
+def update(apps, results):
+    visible = []
     failures = {}
-    hidden = set()
-    for url, result in results.items():
-        key = hashlib.sha256(url.encode()).hexdigest()
-        prior = old.get(key, {})
-        if result == 'ok':
-            continue
-        if result in ('unknown', 'limited'):
-            entry = prior
+    for app in apps:
+        url = app['downloadURL']
+        result = results[url]
+        if isinstance(result, tuple) and result[0] == 'ok':
+            if result[1]:
+                app['size'] = app['versions'][0]['size'] = result[1]
+            visible.append(app)
         else:
-            since = prior.get('since', now)
-            entry = dict(since=since, hidden=bool(prior.get('hidden') or
-                         result == 'missing' or now - since >= 43200))
-        if entry:
-            failures[key] = entry
-            if entry.get('hidden'):
-                hidden.add(url)
-    return [a for a in apps if a['downloadURL'] not in hidden], failures
+            failures[hashlib.sha256(url.encode()).hexdigest()] = result
+    return visible, failures
 
 
 def filter_apps(apps):
-    old = json.loads(state.read_bytes()) if state.exists() else {}
     results = scan(a['downloadURL'] for a in apps)
-    missing = [u for u, status in results.items() if status == 'missing']
-    if missing:
+    retry = [u for u, status in results.items() if status == 'unknown']
+    if retry and len(retry) < 200:
         time.sleep(5)
-        results.update(scan(missing))
-    print('Link results', dict(Counter(results.values())), flush=True)
-    visible, failures = update(apps, results, old, int(time.time()))
+        results.update(scan(retry))
+    print('Link results', dict(Counter('ok' if isinstance(v, tuple) else v for v in results.values())), flush=True)
+    visible, failures = update(apps, results)
     if len(visible) < len(apps) * .5:
         raise RuntimeError('Over half the catalog failed. Keeping previous source.')
     state.write_text(json.dumps(failures, sort_keys=True, indent=2) + '\n')

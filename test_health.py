@@ -6,18 +6,15 @@ import health
 
 class Checks(unittest.TestCase):
     def test_removal_and_recovery(self):
-        apps = [{'downloadURL': 'a'}]
-        def step(result, now, old):
-            return health.update(apps, {'a': result}, old, now)
-        visible, first = step('blocked', 0, {})
+        apps = [{'downloadURL': 'a', 'versions': [{}]}]
+        for status in ('limited', 'unknown', 'blocked', 'missing', 'invalid'):
+            visible, failures = health.update(apps, {'a': status})
+            self.assertFalse(visible)
+            self.assertEqual(list(failures.values()), [status])
+        visible, failures = health.update(apps, {'a': ('ok', 5000)})
         self.assertEqual(visible, apps)
-        self.assertEqual(step('limited', 86400, first)[0], apps)
-        visible, hidden = step('blocked', 86400, first)
-        self.assertFalse(visible)
-        self.assertFalse(step('unknown', 90000, hidden)[0])
-        self.assertEqual(step('ok', 92000, hidden), (apps, {}))
-        self.assertFalse(step('missing', 0, {})[0])
-        self.assertFalse(step('invalid', 86400, step('invalid', 0, {})[1])[0])
+        self.assertEqual(visible[0]['versions'][0]['size'], 5000)
+        self.assertFalse(failures)
 
     @patch('health.public', return_value=True)
     @patch('health.workers')
@@ -28,7 +25,8 @@ class Checks(unittest.TestCase):
                                (403,'blocked'), (500,'unknown')]:
             r.status_code = code
             self.assertEqual(health.probe('https://example.org/app.ipa'), expected)
-        for data, expected in [(b'PK\x03\x04','ok'), (b'<htm','invalid')]:
-            r.status_code = 206
+        for data, expected in [(b'PK\x03\x04',('ok', 5000)), (b'<htm','invalid')]:
+            r.status_code = 200
+            r.headers = {'Content-Length':'5000'}
             r.iter_content.return_value = iter([data])
             self.assertEqual(health.probe('https://example.org/app.ipa'), expected)

@@ -14,6 +14,8 @@ GitHub Actions checks daily at 06:27 UTC. If a page fails, fewer than 146 pages 
 
 Newest updates come first. Within each date, titles are alphabetical. Clients may override the order.
 
-Each daily rebuild requests the first four bytes of each distinct download and checks for a ZIP signature. It follows public HTTPS redirects. Two 404 or 410 responses during a run hide a listing. Access denials and non-archive responses need a second failure at least 12 hours later. Timeouts, rate limits and server errors preserve the previous status. A rate limit pauses that host for the scan. Hidden links are checked again on future builds and restored after a successful check.
+Each daily rebuild starts a normal HTTPS download and reads the first four bytes. Only links returning HTTP 200 and a ZIP header are listed. When available, Content-Length replaces the estimated size. Blocked, missing, rate-limited and inconclusive links stay out until a later successful scan. A rate limit pauses that host for the scan. If more than half the catalog fails, the previous source stays in place.
 
-The check cannot detect a corrupt file beyond its header or guarantee an app is safe or installable. Some providers treat GitHub runners differently from phones. The refresh stops if more than half of the source would be hidden. The file failures.json stores URL hashes and failure state. For local builds install requests first with python3 -m pip install requests.
+If the IPA Universe RyukGram mirror fails, the builder checks the [RyukSign Plugins feed](https://source.ryuksign.com/plugins) for the same bundle ID and labels the replacement with its own version and minimum iOS requirement.
+
+The header check cannot guarantee a complete download, safe app or successful installation. Servers may respond differently to GitHub runners and phones. The file failures.json stores URL hashes and the latest failure reason. For local builds install requests first with python3 -m pip install requests.
